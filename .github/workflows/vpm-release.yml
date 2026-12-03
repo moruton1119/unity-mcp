@@ -1,0 +1,59 @@
+name: Publish VPM Package
+
+on:
+  push:
+    tags:
+      - "fork/v*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+
+      - name: Checkout existing VPM listing
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: existing-pages
+
+      - name: Validate version and build VPM listing
+        run: |
+          python3 .github/scripts/generate_vpm_index.py \
+            --tag-ref "$GITHUB_REF" \
+            --package MCPForUnity/package.json \
+            --existing-index existing-pages/index.json \
+            --output docs/index.json \
+            --repository-url 'https://moruton1119.github.io/unity-mcp/index.json' \
+            --release-url-prefix 'https://github.com/moruton1119/unity-mcp/releases/download'
+
+      - name: Pack Package
+        run: |
+          VERSION="$(python3 -c "import json; print(json.load(open('MCPForUnity/package.json', encoding='utf-8'))['version'])")"
+          cd MCPForUnity
+          zip -r "../com.coplaydev.unity-mcp-${VERSION}.zip" .
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: "com.coplaydev.unity-mcp-*.zip"
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          body: "MCP for Unity (personal VPM fork of CoplayDev/unity-mcp)."
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          publish_branch: gh-pages
+          keep_files: true
