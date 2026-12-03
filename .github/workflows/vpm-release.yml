@@ -17,19 +17,37 @@ jobs:
       - name: Checkout release tag
         uses: actions/checkout@v4
 
+      - name: Detect existing VPM listing branch
+        id: gh-pages
+        run: |
+          if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -eq 2 ]; then
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+            else
+              exit "$status"
+            fi
+          fi
+
       - name: Checkout existing VPM listing
+        if: steps.gh-pages.outputs.exists == 'true'
         uses: actions/checkout@v4
-        continue-on-error: true
         with:
           ref: gh-pages
           path: existing-pages
 
       - name: Validate version and build VPM listing
         run: |
+          existing_index=()
+          if [ "${{ steps.gh-pages.outputs.exists }}" = 'true' ]; then
+            existing_index=(--existing-index existing-pages/index.json)
+          fi
           python3 .github/scripts/generate_vpm_index.py \
             --tag-ref "$GITHUB_REF" \
             --package MCPForUnity/package.json \
-            --existing-index existing-pages/index.json \
+            "${existing_index[@]}" \
             --output docs/index.json \
             --repository-url 'https://moruton1119.github.io/unity-mcp/index.json' \
             --release-url-prefix 'https://github.com/moruton1119/unity-mcp/releases/download'

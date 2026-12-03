@@ -93,6 +93,19 @@ class GenerateVpmIndexTests(unittest.TestCase):
             self.assertEqual(versions["10.3.0"]["version"], "10.3.0")
             self.assertEqual(listing["name"], "Existing fork listing")
 
+    def test_missing_specified_existing_listing_fails_without_writing_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            result, output = self.run_generator(
+                directory,
+                self.write_package(directory, "10.3.0"),
+                "refs/tags/fork/v10.3.0",
+                directory / "missing-index.json",
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("missing-index.json", result.stderr)
+            self.assertFalse(output.exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

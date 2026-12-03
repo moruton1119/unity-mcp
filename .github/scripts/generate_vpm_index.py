@@ -50,7 +50,7 @@ def main() -> int:
             raise ValueError("MCPForUnity/package.json must define name")
 
         listing: dict = {}
-        if args.existing_index and args.existing_index.is_file():
+        if args.existing_index is not None:
             listing = load_json(args.existing_index)
 
         listing.setdefault("name", "Moruton Laboratory (unity-mcp fork)")
