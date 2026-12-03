@@ -1,0 +1,85 @@
+name: Publish VPM Package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract Version
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Pack Package
+        run: |
+          cd MCPForUnity
+          zip -r "../com.coplaydev.unity-mcp-${{ steps.version.outputs.VERSION }}.zip" .
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: "com.coplaydev.unity-mcp-${{ steps.version.outputs.VERSION }}.zip"
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          body: "MCP for Unity (personal VPM fork of CoplayDev/unity-mcp)."
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Update VPM Repository
+        run: |
+          python3 -c "
+          import json, os, urllib.request
+          pkg_path = 'MCPForUnity/package.json'
+          idx_path = 'docs/index.json'
+          tag_version = '${{ steps.version.outputs.VERSION }}'
+          repo_url = 'https://moruton1119.github.io/unity-mcp/index.json'
+          zip_url = f'https://github.com/moruton1119/unity-mcp/releases/download/v{tag_version}/com.coplaydev.unity-mcp-{tag_version}.zip'
+
+          with open(pkg_path, 'r') as f: pkg = json.load(f)
+          pkg['version'] = tag_version
+
+          idx = {}
+          try:
+              with urllib.request.urlopen(repo_url) as response:
+                  idx = json.loads(response.read().decode())
+          except Exception as e:
+              print(f'Could not fetch existing index.json: {e}.')
+              if os.path.exists(idx_path):
+                  with open(idx_path, 'r') as f: idx = json.load(f)
+
+          idx.setdefault('name', 'Moruton Laboratory (unity-mcp fork)')
+          idx.setdefault('author', 'moruton1119')
+          idx['id'] = repo_url
+          idx['url'] = repo_url
+          if 'packages' not in idx: idx['packages'] = {}
+
+          name = pkg['name']
+          if name not in idx['packages']:
+              idx['packages'][name] = {'versions': {}}
+
+          pkg['url'] = zip_url
+          idx['packages'][name]['versions'][tag_version] = pkg
+
+          os.makedirs(os.path.dirname(idx_path), exist_ok=True)
+          with open(idx_path, 'w') as f: json.dump(idx, f, indent=4)
+          print('Successfully updated docs/index.json')
+          "
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          publish_branch: gh-pages
+          keep_files: true
